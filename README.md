@@ -38,9 +38,9 @@ never happen.
 
 ## Usage
 
-1.  Run the API proxy (`--privileged` flag is required here because it connects with the
-    docker socket, which is a privileged connection in some SELinux/AppArmor contexts
-    and would get locked otherwise):
+1.  Run the API proxy. `--privileged` is requested so the container can open the Docker
+    socket on hosts where SELinux or AppArmor confines that socket. Hosts that do not
+    confine the socket do not need the flag:
 
         $ docker container run \
             -d --privileged \
@@ -202,6 +202,11 @@ before:
 docker image build -t my_custom_image .
 uv run pytest --image=my_custom_image
 ```
+
+The suite publishes the proxy on `127.0.0.1` only. It requests `--privileged` for the
+same reason as the usage example: so the container can open the Docker socket on hosts
+where SELinux or AppArmor confines it. Hosts that do not confine the socket do not need
+that flag.
 
 ## Logging
 

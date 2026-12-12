@@ -52,9 +52,12 @@ def proxy_factory(image):
         try:
             container: Container = docker.container.run(
                 detach=True,
+                # Requested so the container can open the Docker socket on hosts
+                # where SELinux or AppArmor confines it. Hosts that do not confine
+                # the socket do not need this flag.
                 privileged=True,
                 publish=[
-                    (2375,),
+                    ("127.0.0.1::2375",),
                 ],
                 volumes=[
                     ("/var/run/docker.sock", "/var/run/docker.sock"),
@@ -63,7 +66,9 @@ def proxy_factory(image):
                 image=image,
             )
             time.sleep(0.5)
-            socket_port = container.network_settings.ports["2375/tcp"][0]["HostPort"]
+            published = container.network_settings.ports["2375/tcp"][0]
+            assert published["HostIp"] == "127.0.0.1"
+            socket_port = published["HostPort"]
             with local.env(DOCKER_HOST=f"tcp://localhost:{socket_port}"):
                 yield container.id
         finally:
