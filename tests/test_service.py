@@ -1,7 +1,9 @@
 import logging
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 import pytest
-from plumbum import ProcessExecutionError
+from plumbum import ProcessExecutionError, local
 from plumbum.cmd import docker
 
 logger = logging.getLogger()
@@ -15,9 +17,30 @@ def _check_permissions(allowed_calls, forbidden_calls):
             docker(*args)
 
 
+def _proxy_status(path):
+    url = local.env["DOCKER_HOST"].replace("tcp://", "http://", 1) + path
+    try:
+        with urlopen(url) as response:
+            return response.status
+    except HTTPError as error:
+        return error.code
+
+
+def _check_paths(allowed_paths, forbidden_paths):
+    # Docker answers libpod paths with its own error, so only a 403 is the proxy.
+    for path in allowed_paths:
+        assert _proxy_status(path) != 403, path
+    for path in forbidden_paths:
+        assert _proxy_status(path) == 403, path
+
+
 def test_default_permissions(proxy_factory):
     with proxy_factory() as test_container:
-        allowed_calls = (("version",),)
+        allowed_calls = (
+            ("version",),
+            # Bounded window, so the stream ends instead of following
+            ("events", "--since", "1m", "--until", "1s"),
+        )
         forbidden_calls = (
             ("pull", "alpine"),
             ("--rm", "alpine", "--name", test_container),
@@ -43,6 +66,7 @@ def test_default_permissions(proxy_factory):
 def test_container_permissions(proxy_factory):
     with proxy_factory(CONTAINERS=1) as test_container:
         allowed_calls = [
+            ("ps",),
             ("logs", test_container),
             ("inspect", test_container),
         ]
@@ -122,3 +146,36 @@ def test_exec_permissions(proxy_factory):
         ]
         forbidden_calls = []
         _check_permissions(allowed_calls, forbidden_calls)
+
+
+def test_libpod_permissions(proxy_factory):
+    with proxy_factory(CONTAINERS=1):
+        allowed_paths = [
+            "/v4.6.1/libpod/_ping",
+            "/v4.6.1/libpod/version",
+            "/v4.6.1/libpod/containers/json",
+            "/libpod/containers/json",
+        ]
+        forbidden_paths = [
+            "/v4.6.1/libpod/images/json",
+            "/v4.6.1/libpod/info",
+            "/v4.6.1/libpod/pods/json",
+            "/v4.6.1/other/containers/json",
+        ]
+        _check_paths(allowed_paths, forbidden_paths)
+
+
+def test_libpod_routes_beyond_docker_blocked(proxy_factory):
+    with proxy_factory(IMAGES=1, SECRETS=1, SYSTEM=1, VOLUMES=1):
+        allowed_paths = [
+            "/v4.6.1/libpod/secrets/json",
+            "/v4.6.1/libpod/system/df",
+            "/v4.6.1/libpod/volumes/json",
+        ]
+        forbidden_paths = [
+            "/v4.6.1/libpod/secrets/foo/json",
+            "/v4.6.1/libpod/volumes/foo/export",
+            "/v4.6.1/libpod/system/prune",
+            "/v4.6.1/libpod/images/scp/foo",
+        ]
+        _check_paths(allowed_paths, forbidden_paths)

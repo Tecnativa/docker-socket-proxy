@@ -17,7 +17,8 @@ not do.
 
 ## How?
 
-We use the official [Alpine][]-based [HAProxy][] image with a small configuration file.
+We use the official [Alpine][alpine]-based [HAProxy][haproxy] image with a small
+configuration file.
 
 It blocks access to the Docker socket API according to the environment variables you
 set. It returns a `HTTP 403 Forbidden` status for those dangerous requests that should
@@ -25,15 +26,15 @@ never happen.
 
 ## Security recommendations
 
--   Never expose this container's port to a public network. Only to a Docker networks
-    where only reside the proxy itself and the service that uses it.
--   Revoke access to any API section that you consider your service should not need.
--   This image does not include TLS support, just plain HTTP proxy to the host Docker
-    Unix socket (which is not TLS protected even if you configured your host for TLS
-    protection). This is by design because you are supposed to restrict access to it
-    through Docker's built-in firewall.
--   [Read the docs](#supported-api-versions) for the API version you are using, and
-    **know what you are doing**.
+- Never expose this container's port to a public network. Only to a Docker networks
+  where only reside the proxy itself and the service that uses it.
+- Revoke access to any API section that you consider your service should not need.
+- This image does not include TLS support, just plain HTTP proxy to the host Docker Unix
+  socket (which is not TLS protected even if you configured your host for TLS
+  protection). This is by design because you are supposed to restrict access to it
+  through Docker's built-in firewall.
+- [Read the docs](#supported-api-versions) for the API version you are using, and **know
+  what you are doing**.
 
 ## Usage
 
@@ -92,17 +93,17 @@ parts of the API, etc.).
 
 Possible values for these variables:
 
--   `0` to **revoke** access.
--   `1` to **grant** access.
+- `0` to **revoke** access.
+- `1` to **grant** access.
 
 ### Access granted by default
 
 These API sections are mostly harmless and almost required for any service that uses the
 API, so they are granted by default.
 
--   `EVENTS`
--   `PING`
--   `VERSION`
+- `EVENTS`
+- `PING`
+- `VERSION`
 
 ### Access revoked by default
 
@@ -111,39 +112,39 @@ API, so they are granted by default.
 These API sections are considered security-critical, and thus access is revoked by
 default. Maximum caution when enabling these.
 
--   `AUTH`
--   `SECRETS`
--   `POST`: When disabled, only `GET` and `HEAD` operations are allowed, meaning any
-    section of the API is read-only.
+- `AUTH`
+- `SECRETS`
+- `POST`: When disabled, only `GET` and `HEAD` operations are allowed, meaning any
+  section of the API is read-only.
 
 #### Not always needed
 
 You will possibly need to grant access to some of these API sections, which are not so
 extremely critical but can expose some information that your service does not need.
 
--   `BUILD`
--   `COMMIT`
--   `CONFIGS`
--   `CONTAINERS`
--   `ALLOW_START` (containers/`id`/`start`)
--   `ALLOW_STOP` (containers/`id`/`stop`)
--   `ALLOW_RESTARTS` (containers/`id`/`stop`|`restart`|`kill`)
--   `ALLOW_PAUSE` (containers/`id`/`pause`)
--   `ALLOW_UNPAUSE` (containers/`id`/`unpause`)
--   `DISTRIBUTION`
--   `EXEC`
--   `GRPC`
--   `IMAGES`
--   `INFO`
--   `NETWORKS`
--   `NODES`
--   `PLUGINS`
--   `SERVICES`
--   `SESSION`
--   `SWARM`
--   `SYSTEM`
--   `TASKS`
--   `VOLUMES`
+- `BUILD`
+- `COMMIT`
+- `CONFIGS`
+- `CONTAINERS`
+- `ALLOW_START` (containers/`id`/`start`)
+- `ALLOW_STOP` (containers/`id`/`stop`)
+- `ALLOW_RESTARTS` (containers/`id`/`stop`|`restart`|`kill`)
+- `ALLOW_PAUSE` (containers/`id`/`pause`)
+- `ALLOW_UNPAUSE` (containers/`id`/`unpause`)
+- `DISTRIBUTION`
+- `EXEC`
+- `GRPC`
+- `IMAGES`
+- `INFO`
+- `NETWORKS`
+- `NODES`
+- `PLUGINS`
+- `SERVICES`
+- `SESSION`
+- `SWARM`
+- `SYSTEM`
+- `TASKS`
+- `VOLUMES`
 
 ## Use a different Docker socket location
 
@@ -158,12 +159,22 @@ environment variable to `/var/run/balena-engine.sock`.
 ## Development
 
 All the dependencies you need to develop this project (apart from Docker itself) are
-managed with [poetry](https://python-poetry.org/).
+managed with [uv](https://docs.astral.sh/uv/).
 
 To set up your development environment, run:
 
 ```
-poetry install
+uv sync
+```
+
+To build the image locally, you can use
+[Docker Bake](https://docs.docker.com/build/bake/) or build directly with docker build
+
+```
+# check docker-bake.hcl for configurable variables
+docker bake --var TAG_SUFFIX=-local-only
+# docker build
+docker image build . -f Dockerfile -t custom_tag
 ```
 
 ### Testing
@@ -171,28 +182,25 @@ poetry install
 To run the tests locally, add `--prebuild` to autobuild the image before testing:
 
 ```sh
-poetry run pytest --prebuild
+uv run pytest --prebuild
 ```
 
 By default, the image that the tests use (and optionally prebuild) is named
-`docker-socket-proxy:local`. If you prefer, you can build it separately before testing,
-and remove the `--prebuild` flag, to run the tests with that image you built:
+`tecnativa/docker-socket-proxy:lts-testonly`. If you prefer, you can build it separately
+before testing, and remove the `--prebuild` flag, to run the tests with that image you
+built:
 
 ```sh
-docker image build -t docker-socket-proxy:local .
-poetry run pytest
+docker bake --var TAG_SUFFIX=-testonly
+uv run pytest
 ```
 
-If you want to use a different image, export the `DOCKER_IMAGE_NAME` env variable with
-the name you want:
+If you want to use a different image, use the --image pytest flag and prebuilt it
+before:
 
 ```sh
-# To build it automatically
-env DOCKER_IMAGE_NAME=my_custom_image poetry run pytest --prebuild
-
-# To prebuild it separately
 docker image build -t my_custom_image .
-env DOCKER_IMAGE_NAME=my_custom_image poetry run pytest
+uv run pytest --image=my_custom_image
 ```
 
 ## Logging
@@ -203,36 +211,41 @@ info, notice, warning, err, crit, alert and emerg.
 
 ## Supported API versions
 
--   [1.27](https://docs.docker.com/engine/api/v1.27/)
--   [1.28](https://docs.docker.com/engine/api/v1.28/)
--   [1.29](https://docs.docker.com/engine/api/v1.29/)
--   [1.30](https://docs.docker.com/engine/api/v1.30/)
--   [1.37](https://docs.docker.com/engine/api/v1.37/)
--   [1.51](https://docs.docker.com/engine/api/v1.51/)
+- [1.27](https://docs.docker.com/engine/api/v1.27/)
+- [1.28](https://docs.docker.com/engine/api/v1.28/)
+- [1.29](https://docs.docker.com/engine/api/v1.29/)
+- [1.30](https://docs.docker.com/engine/api/v1.30/)
+- [1.37](https://docs.docker.com/engine/api/v1.37/)
+- [1.51](https://docs.docker.com/engine/api/v1.51/)
 
 ## Image tags
 
-Right now, the only supported tags in our container images are the ones following this
+Right now, the only supported tags in our container images are the ones following these
 rules:
 
-1. Each individual git released version will result in an image being tagged with the
-   correspondent `:{{version}}`
-1. `:latest` will refer to the latest _released_ version in git.
-1. `:edge` will be the version that is in the repo's master branch
+1. `:lts` latest image built from haproxy:lts.
+1. `:latest` same as lts.
+1. `:3.4` latest iamge built from haproxy:3.4.
 
-Any other tag you find in our [Docker Hub image][dh-img] is deprecated.
+Images are built weekly, if you need to always use the same image, pin it using its
+[sha](https://docs.docker.com/dhi/explore/security-concepts/digests/).
 
-We recommend using [GitHub Container Registry][ghcr-img] instead.
+Any other tags you find in our [Docker Hub image][dh-img] or [Github Container
+Registry][ghcr-img] are deprecated.
 
 ## Feedback
 
 Please send any issues to the [issue tracker][]. For other kind of feedback, you can use
 [our forum][].
 
+If you want to keep up with important news and changes plase follow the
+[News and announcements](https://github.com/Tecnativa/docker-socket-proxy/discussions/197)
+discussion.
+
 [alpine]: https://alpinelinux.org/
 [dh-img]: https://hub.docker.com/r/tecnativa/docker-socket-proxy
 [ghcr-img]:
-    https://github.com/orgs/Tecnativa/packages/container/package/docker-socket-proxy
+    https://github.com/tecnativa/docker-socket-proxy/pkgs/container/docker-socket-proxy
 [haproxy]: http://www.haproxy.org/
 [issue tracker]: https://github.com/Tecnativa/docker-socket-proxy/issues
 [our forum]: https://github.com/Tecnativa/docker-socket-proxy/discussions
