@@ -4,7 +4,7 @@
 
 # Docker Socket Proxy
 
-[English](README.md) | 简体中文
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 ## What?
 
