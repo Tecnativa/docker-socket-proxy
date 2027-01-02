@@ -7,6 +7,9 @@ global
     # Turn on stats unix socket
     server-state-file /var/lib/haproxy/server-state
 
+    # Bound the soft stop, so open streams such as /events can't hold it forever
+    hard-stop-after "${HARD_STOP_AFTER}"
+
 defaults
     mode http
     log global

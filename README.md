@@ -209,6 +209,15 @@ You can set the logging level or severity level of the messages to be logged wit
 environment variable `LOG_LEVEL`. Default value is info. Possible values are: debug,
 info, notice, warning, err, crit, alert and emerg.
 
+## Shutdown
+
+On stop, HAProxy waits for open connections to finish before it exits. Streams such as
+`/events` never finish, so the proxy closes whatever is still open after
+`HARD_STOP_AFTER`. Default value is `5s`, which fits inside Docker's default 10 second
+stop timeout. Use HAProxy time units such as `5s` or `1m`. It can't be empty or turned
+off, so use a large value if you need a long drain, and raise the container's stop
+timeout to match. Clients holding a stream open get disconnected and should reconnect.
+
 ## Supported API versions
 
 - [1.27](https://docs.docker.com/engine/api/v1.27/)

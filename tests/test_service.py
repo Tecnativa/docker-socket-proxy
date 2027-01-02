@@ -1,5 +1,8 @@
 import logging
+import socket
+import time
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import pytest
@@ -142,3 +145,35 @@ def test_libpod_routes_beyond_docker_blocked(proxy_factory):
             "/v4.6.1/libpod/images/scp/foo",
         ]
         _check_paths(allowed_paths, forbidden_paths)
+
+
+def test_stop_with_open_event_stream(proxy_factory):
+    """An open /events stream must not keep the proxy from stopping."""
+    with proxy_factory() as proxy_container:
+        # The fixture only waits half a second; make sure HAProxy is listening
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                if _proxy_status("/_ping") == 200:
+                    break
+            except OSError:
+                pass
+            assert time.monotonic() < deadline, "proxy did not come up"
+            time.sleep(0.2)
+        proxy = urlsplit(local.env["DOCKER_HOST"])
+        with socket.create_connection(
+            (proxy.hostname, proxy.port), timeout=10
+        ) as stream:
+            stream.sendall(b"GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            head = stream.recv(1024)
+            assert head.startswith(b"HTTP/1.1 200"), head
+            # Stop through the real socket, the proxy denies POST
+            with local.env(DOCKER_HOST="unix:///var/run/docker.sock"):
+                started = time.monotonic()
+                docker("stop", "--time", "30", proxy_container)
+                elapsed = time.monotonic() - started
+                exit_code = docker(
+                    "inspect", "--format", "{{.State.ExitCode}}", proxy_container
+                ).strip()
+    assert elapsed < 20
+    assert exit_code == "0"

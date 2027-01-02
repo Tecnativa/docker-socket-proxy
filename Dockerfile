@@ -20,6 +20,7 @@ ENV ALLOW_RESTARTS=0 \
     EVENTS=1 \
     EXEC=0 \
     GRPC=0 \
+    HARD_STOP_AFTER=5s \
     IMAGES=0 \
     INFO=0 \
     LOG_LEVEL=info \
